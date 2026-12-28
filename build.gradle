@@ -8,7 +8,7 @@ plugins {
 }
 
 group = 'me.hsgamer'
-version = '1.17.0'
+version = '1.18.0'
 def snapshot = false
 description = 'A preference world manager for Folia'
 
@@ -25,8 +25,12 @@ def serverVersion = versionFile.text.trim()
 repositories {
     mavenCentral()
     maven {
-        name = "folia-inquistors-repo"
-        url = "https://folia-inquisitors.github.io/FoliaDevBundle/"
+        name = "canvasmc-releases"
+        url = "https://maven.canvasmc.io/releases"
+    }
+    maven {
+        name = "canvasmc-snapshots"
+        url = "https://maven.canvasmc.io/snapshots"
     }
     maven {
         name = "papermc-repo"
@@ -53,7 +57,7 @@ configurations.configureEach {
 }
 
 dependencies {
-    paperweight.foliaDevBundle("${serverVersion}.fibuild.+")
+    paperweight.devBundle("io.canvasmc.canvas", "${serverVersion}.build.+")
 
     def core = "4.5.7"
     implementation "me.hsgamer:hscore-bukkit-config:$core"

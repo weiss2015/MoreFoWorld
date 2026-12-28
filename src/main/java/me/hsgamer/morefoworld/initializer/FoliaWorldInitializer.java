@@ -26,7 +26,6 @@ import net.minecraft.world.entity.npc.CatSpawner;
 import net.minecraft.world.entity.npc.wanderingtrader.WanderingTraderSpawner;
 import net.minecraft.world.level.CustomSpawner;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
@@ -207,7 +206,6 @@ public final class FoliaWorldInitializer implements WorldInitializer {
             net.minecraft.server.Main.forceUpgrade(console.storageSource, DataFixers.getDataFixer(), console.options.has("eraseCache"), () -> true, contextRegistryAccess, console.options.has("recreateRegionFiles"));
         }
 
-        long biomeZoomSeed = BiomeManager.obfuscateSeed(genSettingsFinal.options().seed());
         LevelStem customStem = genSettingsFinal.dimensions().get(actualDimension).orElse(null);
         if (customStem == null) {
             customStem = levelStemRegistry.getValue(actualDimension);
@@ -234,8 +232,6 @@ public final class FoliaWorldInitializer implements WorldInitializer {
                 genSettingsFinal,
                 dimensionKey,
                 customStem,
-                primaryLevelData.isDebugWorld(),
-                biomeZoomSeed,
                 creator.environment() == World.Environment.NORMAL ? list : ImmutableList.of(),
                 true,
                 actualDimension,

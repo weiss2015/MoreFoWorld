@@ -1,18 +1,21 @@
 package me.hsgamer.morefoworld.initializer;
 
+import io.papermc.paper.threadedregions.TickRegionScheduler;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
 
 import java.lang.reflect.Method;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.logging.Level;
 
 /**
- * The world initializer of Canvas, the API of Canvas is called through reflection, so that the plugin does not
- * need canvas-api on the classpath (canvas-api provides the same capability as folia-api and would replace it).
+ * The world initializer of Canvas, the API of Canvas is called through reflection, so that this
+ * class does not depend on the types of canvas-api.
  */
 public final class CanvasWorldInitializer implements WorldInitializer {
     /**
@@ -47,20 +50,42 @@ public final class CanvasWorldInitializer implements WorldInitializer {
         };
     }
 
+    /**
+     * Canvas only allows loading and unloading worlds on the global region thread (or on the main thread during
+     * startup). Runs the task right away when there is no current region, which covers both cases, and defers it
+     * onto the global region thread when called from the region thread of a world (e.g. a player command).
+     *
+     * @param plugin the plugin that schedules the task
+     * @param task   the task to run
+     */
+    private static void runGlobal(Plugin plugin, Runnable task) {
+        if (TickRegionScheduler.getCurrentRegion() == null) {
+            task.run();
+        } else {
+            Bukkit.getGlobalRegionScheduler().execute(plugin, task);
+        }
+    }
+
     @Override
     public CompletableFuture<FeedbackWorld> addWorld(WorldCreator creator) {
+        CompletableFuture<FeedbackWorld> future = new CompletableFuture<>();
+        runGlobal(JavaPlugin.getProvidingPlugin(CanvasWorldInitializer.class), () -> future.complete(addWorld0(creator)));
+        return future;
+    }
+
+    private FeedbackWorld addWorld0(WorldCreator creator) {
         String name = creator.name();
         if (Bukkit.getWorld(name) != null || Bukkit.getWorld(creator.key()) != null) {
-            return CompletableFuture.completedFuture(Feedback.WORLD_ALREADY_EXISTS.toFeedbackWorld());
+            return Feedback.WORLD_ALREADY_EXISTS.toFeedbackWorld();
         }
         try {
             World world = Bukkit.createWorld(creator);
             if (world != null) {
-                return CompletableFuture.completedFuture(Feedback.SUCCESS.toFeedbackWorld(world));
+                return Feedback.SUCCESS.toFeedbackWorld(world);
             }
-            return CompletableFuture.completedFuture(Feedback.ERROR.toFeedbackWorld(new RuntimeException("World creation returned null")));
+            return Feedback.ERROR.toFeedbackWorld(new RuntimeException("World creation returned null"));
         } catch (Throwable throwable) {
-            return CompletableFuture.completedFuture(Feedback.ERROR.toFeedbackWorld(throwable));
+            return Feedback.ERROR.toFeedbackWorld(throwable);
         }
     }
 
@@ -72,13 +97,16 @@ public final class CanvasWorldInitializer implements WorldInitializer {
     @Override
     public CompletableFuture<Feedback> unloadWorld(Plugin plugin, World world, boolean save) {
         CompletableFuture<Feedback> future = new CompletableFuture<>();
-        try {
-            Method unloadWorldAsync = Server.class.getMethod("unloadWorldAsync", World.class, boolean.class, Consumer.class);
-            Consumer<Object> callback = result -> future.complete(unloadFeedback(result));
-            unloadWorldAsync.invoke(Bukkit.getServer(), world, save, callback);
-        } catch (ReflectiveOperationException exception) {
-            future.completeExceptionally(exception);
-        }
+        runGlobal(plugin, () -> {
+            try {
+                Method unloadWorldAsync = Server.class.getMethod("unloadWorldAsync", World.class, boolean.class, Consumer.class);
+                Consumer<Object> callback = result -> future.complete(unloadFeedback(result));
+                unloadWorldAsync.invoke(Bukkit.getServer(), world, save, callback);
+            } catch (ReflectiveOperationException exception) {
+                plugin.getLogger().log(Level.WARNING, "Failed to unload world " + world.getName(), exception);
+                future.complete(Feedback.ERROR);
+            }
+        });
         return future;
     }
 }
