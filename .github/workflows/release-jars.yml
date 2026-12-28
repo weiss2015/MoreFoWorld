@@ -1,0 +1,53 @@
+name: Release jars
+
+on:
+  push:
+  workflow_dispatch: # adds a "Run workflow" button in the Actions tab
+
+permissions:
+  contents: write # needed to create releases
+
+concurrency:
+  group: release-jars-${{ github.ref }}
+  cancel-in-progress: true # if you push again mid-build, only build the newest
+
+jobs:
+  release:
+    # Only the default branch gets releases, whatever it is called
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          cache: gradle
+          java-version: 25
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          # Try up to 4 times, in case a download site is rate limiting
+          for attempt in 1 2 3 4; do
+            ./gradlew build && exit 0
+            if [ "$attempt" -lt 4 ]; then
+              echo "Attempt $attempt failed, waiting before trying again..."
+              sleep $((attempt * 60))
+            fi
+          done
+          exit 1
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" \
+            build/libs/MoreFoWorld-*-all.jar \
+            --target "$GITHUB_SHA" \
+            --title "Build ${{ github.run_number }}" \
+            --notes "Automatic build of commit $GITHUB_SHA"
